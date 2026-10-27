@@ -45,6 +45,111 @@ const (
 
 var fieldLabels = [fieldCount]string{"Type", "Name", "Content", "TTL", "Proxied"}
 
+// ttlPresets lists the selectable TTL values (in seconds) and their display labels.
+// Value 1 means "Auto" in the Cloudflare API.
+var ttlPresets = []struct {
+	value int
+	label string
+}{
+	{1, "Auto"},
+	{60, "1m"},
+	{300, "5m"},
+	{1800, "30m"},
+	{3600, "1h"},
+	{86400, "1d"},
+}
+
+// ttlPresetValue returns the seconds value for a preset label, or 0 if not found.
+func ttlPresetByLabel(label string) (int, bool) {
+	for _, p := range ttlPresets {
+		if strings.EqualFold(p.label, label) {
+			return p.value, true
+		}
+	}
+	return 0, false
+}
+
+// ttlPresetIndex returns the index of value in ttlPresets, or -1.
+func ttlPresetIndex(value int) int {
+	for i, p := range ttlPresets {
+		if p.value == value {
+			return i
+		}
+	}
+	return -1
+}
+
+// ttlFieldDisplay returns the display string for the TTL form field value.
+func ttlFieldDisplay(raw string) string {
+	if raw == "" || raw == "1" {
+		return "Auto"
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		return raw
+	}
+	i := ttlPresetIndex(v)
+	if i >= 0 {
+		return ttlPresets[i].label
+	}
+	return raw
+}
+
+// typePresets lists the common DNS record types for cycling.
+var typePresets = []string{"A", "AAAA", "CNAME", "MX", "TXT", "NS", "SRV", "CAA", "PTR", "LOC"}
+
+// typePresetIndex returns the index of typ in typePresets, or -1.
+func typePresetIndex(typ string) int {
+	upper := strings.ToUpper(typ)
+	for i, t := range typePresets {
+		if t == upper {
+			return i
+		}
+	}
+	return -1
+}
+
+// typeCyclePreset cycles through typePresets in the given direction (+1 or -1).
+func typeCyclePreset(current string, dir int) string {
+	idx := typePresetIndex(current)
+	if idx < 0 {
+		if dir > 0 {
+			return typePresets[0]
+		}
+		return typePresets[len(typePresets)-1]
+	}
+	return typePresets[(idx+dir+len(typePresets))%len(typePresets)]
+}
+
+// typeRenderPresetBar renders the type selector bar for the Type field.
+func typeRenderPresetBar(current string, typing bool) string {
+	activeStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.AdaptiveColor{Light: "#1E293B", Dark: "#F1F5F9"}).
+		Background(lipgloss.AdaptiveColor{Light: "#3B82F6", Dark: "#3B82F6"}).
+		Bold(true).
+		PaddingLeft(1).PaddingRight(1)
+	inactiveStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.AdaptiveColor{Light: "#475569", Dark: "#94A3B8"})
+
+	upper := strings.ToUpper(current)
+	var parts []string
+	for _, t := range typePresets {
+		if !typing && t == upper {
+			parts = append(parts, activeStyle.Render(t))
+		} else {
+			parts = append(parts, inactiveStyle.Render(t))
+		}
+	}
+	bar := strings.Join(parts, inactiveStyle.Render(" │ "))
+	var hint string
+	if typing {
+		hint = inactiveStyle.Render("  type record type  ← → for common types")
+	} else {
+		hint = inactiveStyle.Render("  ← → to pick  or just type")
+	}
+	return bar + hint
+}
+
 // zonesLoadedMsg carries the result of a zones fetch.
 type zonesLoadedMsg struct {
 	zones []cloudflare.Zone
@@ -92,6 +197,8 @@ type Model struct {
 	formFields    [fieldCount]string
 	formFocus     int
 	formIsEdit    bool
+	ttlTyping     bool // true once user has started typing custom digits in the TTL field
+	typeTyping    bool // true once user has started typing a custom record type
 	formEditID    string
 	confirmFocus  int // 0 = Cancel (safe), 1 = action
 	confirmOp     confirmAction
@@ -249,9 +356,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case 'a':
 		if !m.loading && len(m.zones) > 0 {
 			m.formFields = [fieldCount]string{"A", "", "", "1", "no"}
-			m.formFocus = fieldName
+			m.formFocus = fieldType
 			m.formIsEdit = false
 			m.formEditID = ""
+			m.ttlTyping = false
+			m.typeTyping = false
 			m.mode = modeForm
 		}
 
@@ -272,6 +381,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.formFocus = fieldContent
 				m.formIsEdit = true
 				m.formEditID = r.ID
+				m.ttlTyping = false
+				m.typeTyping = false
 				m.mode = modeForm
 			}
 		}
@@ -331,8 +442,46 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyTab:
 		m.formFocus = (m.formFocus + 1) % fieldCount
 
+	case tea.KeyLeft:
+		switch m.formFocus {
+		case fieldType:
+			m.formFields[fieldType] = typeCyclePreset(m.formFields[fieldType], -1)
+			m.typeTyping = false
+		case fieldTTL:
+			m.formFields[fieldTTL] = ttlCyclePreset(m.formFields[fieldTTL], -1)
+			m.ttlTyping = false
+		}
+
+	case tea.KeyRight:
+		switch m.formFocus {
+		case fieldType:
+			m.formFields[fieldType] = typeCyclePreset(m.formFields[fieldType], +1)
+			m.typeTyping = false
+		case fieldTTL:
+			m.formFields[fieldTTL] = ttlCyclePreset(m.formFields[fieldTTL], +1)
+			m.ttlTyping = false
+		}
+
 	case tea.KeyBackspace:
-		if m.formFocus != fieldProxied && len(m.formFields[m.formFocus]) > 0 {
+		if m.formFocus == fieldTTL {
+			f := m.formFields[fieldTTL]
+			if len(f) > 0 {
+				_, size := utf8.DecodeLastRuneInString(f)
+				m.formFields[fieldTTL] = f[:len(f)-size]
+			}
+			if m.formFields[fieldTTL] == "" {
+				m.ttlTyping = false
+			}
+		} else if m.formFocus == fieldType {
+			f := m.formFields[fieldType]
+			if len(f) > 0 {
+				_, size := utf8.DecodeLastRuneInString(f)
+				m.formFields[fieldType] = f[:len(f)-size]
+			}
+			if m.formFields[fieldType] == "" {
+				m.typeTyping = false
+			}
+		} else if m.formFocus != fieldProxied && len(m.formFields[m.formFocus]) > 0 {
 			f := m.formFields[m.formFocus]
 			_, size := utf8.DecodeLastRuneInString(f)
 			m.formFields[m.formFocus] = f[:len(f)-size]
@@ -347,11 +496,92 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					m.formFields[fieldProxied] = "yes"
 				}
 			}
+		} else if m.formFocus == fieldType {
+			// Letters only; first key after a preset replaces, subsequent append.
+			if msg.Text != "" {
+				if !m.typeTyping {
+					m.formFields[fieldType] = strings.ToUpper(msg.Text)
+					m.typeTyping = true
+				} else {
+					m.formFields[fieldType] += strings.ToUpper(msg.Text)
+				}
+			}
+		} else if m.formFocus == fieldTTL {
+			// Accept digits for custom TTL entry.
+			// First digit after a preset (or fresh open) replaces; subsequent digits append.
+			if msg.Text != "" && msg.Text >= "0" && msg.Text <= "9" {
+				if !m.ttlTyping {
+					m.formFields[fieldTTL] = msg.Text
+					m.ttlTyping = true
+				} else {
+					m.formFields[fieldTTL] += msg.Text
+				}
+			}
 		} else if msg.Text != "" {
 			m.formFields[m.formFocus] += msg.Text
 		}
 	}
 	return m, nil
+}
+
+// ttlRenderPresetBar renders a horizontal preset selector line for the TTL field.
+// The currently active preset is bracketed; custom values show a type-hint instead.
+func ttlRenderPresetBar(raw string, typing bool) string {
+	activeStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.AdaptiveColor{Light: "#1E293B", Dark: "#F1F5F9"}).
+		Background(lipgloss.AdaptiveColor{Light: "#3B82F6", Dark: "#3B82F6"}).
+		Bold(true).
+		PaddingLeft(1).PaddingRight(1)
+	inactiveStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.AdaptiveColor{Light: "#475569", Dark: "#94A3B8"})
+
+	cur := 1
+	if raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			cur = v
+		}
+	}
+
+	var parts []string
+	for _, p := range ttlPresets {
+		// Highlight the active preset only when not in custom-typing mode.
+		if !typing && p.value == cur {
+			parts = append(parts, activeStyle.Render(p.label))
+		} else {
+			parts = append(parts, inactiveStyle.Render(p.label))
+		}
+	}
+	bar := strings.Join(parts, inactiveStyle.Render(" │ "))
+	var hint string
+	if typing {
+		hint = inactiveStyle.Render("  type seconds  ← → for presets  Backspace to edit")
+	} else {
+		hint = inactiveStyle.Render("  ← → to pick  or just type seconds")
+	}
+	return bar + hint
+}
+
+// ttlCyclePreset cycles through ttlPresets in the given direction (+1 or -1).
+// raw is the current formFields[fieldTTL] value (seconds as string, or "").
+func ttlCyclePreset(raw string, dir int) string {
+	cur := 1
+	if raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			cur = v
+		}
+	}
+	idx := ttlPresetIndex(cur)
+	if idx < 0 {
+		// Not a preset — snap to nearest boundary.
+		if dir > 0 {
+			idx = 0
+		} else {
+			idx = len(ttlPresets) - 1
+		}
+	} else {
+		idx = (idx + dir + len(ttlPresets)) % len(ttlPresets)
+	}
+	return strconv.Itoa(ttlPresets[idx].value)
 }
 
 func (m Model) handleConfirmKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -435,8 +665,11 @@ func (m Model) formToRecord() (cloudflare.DNSRecord, error) {
 	ttlStr := strings.TrimSpace(m.formFields[fieldTTL])
 	if ttlStr != "" && ttlStr != "1" && strings.ToLower(ttlStr) != "auto" {
 		v, err := strconv.Atoi(ttlStr)
-		if err != nil || v < 1 {
-			return cloudflare.DNSRecord{}, fmt.Errorf("TTL must be a positive integer or 1 for auto")
+		if err != nil || v < 60 {
+			return cloudflare.DNSRecord{}, fmt.Errorf("TTL must be 'Auto' or ≥ 60 seconds")
+		}
+		if v > 2147483647 {
+			return cloudflare.DNSRecord{}, fmt.Errorf("TTL too large (max 2147483647)")
 		}
 		ttl = v
 	}
@@ -706,12 +939,21 @@ func (m Model) renderForm() string {
 	for i := 0; i < fieldCount; i++ {
 		label := padAnsi(fieldLabels[i], 8)
 		val := m.formFields[i]
-		display := val
-		if i == fieldTTL && (val == "1" || val == "") {
-			display = "Auto"
+		var display string
+		switch i {
+		case fieldTTL:
+			display = ttlFieldDisplay(val)
+		case fieldProxied:
+			if val == "yes" {
+				display = "[x] Proxied"
+			} else {
+				display = "[ ] Proxied"
+			}
+		default:
+			display = val
 		}
 		cursor := " "
-		if i == m.formFocus {
+		if i == m.formFocus && i != fieldProxied {
 			cursor = "█"
 		}
 		fieldVal := padAnsi(display+cursor, fieldWidth)
@@ -721,6 +963,16 @@ func (m Model) renderForm() string {
 			b.WriteString(styleFormLabel.Render(label) + styleFormField.Render(fieldVal))
 		}
 		b.WriteString("\n")
+		if i == m.formFocus {
+			switch i {
+			case fieldType:
+				b.WriteString("          " + typeRenderPresetBar(val, m.typeTyping) + "\n")
+			case fieldTTL:
+				b.WriteString("          " + ttlRenderPresetBar(val, m.ttlTyping) + "\n")
+			case fieldProxied:
+				b.WriteString("          " + styleStatus.Render("Space/y/n to toggle") + "\n")
+			}
+		}
 	}
 
 	if m.err != "" {

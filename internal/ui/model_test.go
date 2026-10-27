@@ -371,11 +371,24 @@ func TestModel_ZonesLoadedEmpty(t *testing.T) {
 }
 
 func TestTTLDisplay(t *testing.T) {
-	if ttlDisplay(1) != "Auto" {
-		t.Errorf("ttl 1 want 'Auto', got %q", ttlDisplay(1))
+	cases := []struct {
+		ttl  int
+		want string
+	}{
+		{1, "Auto"},
+		{60, "1m"},
+		{300, "5m"},
+		{1800, "30m"},
+		{3600, "1h"},
+		{86400, "1d"},
+		{120, "120"},
+		{7200, "7200"},
 	}
-	if ttlDisplay(300) != "300" {
-		t.Errorf("ttl 300 want '300', got %q", ttlDisplay(300))
+	for _, tc := range cases {
+		got := ttlDisplay(tc.ttl)
+		if got != tc.want {
+			t.Errorf("ttlDisplay(%d) = %q, want %q", tc.ttl, got, tc.want)
+		}
 	}
 }
 

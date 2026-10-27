@@ -176,6 +176,18 @@ func ttlDisplay(ttl int) string {
 	if ttl == 1 {
 		return "Auto"
 	}
+	switch ttl {
+	case 60:
+		return "1m"
+	case 300:
+		return "5m"
+	case 1800:
+		return "30m"
+	case 3600:
+		return "1h"
+	case 86400:
+		return "1d"
+	}
 	return itoa(ttl)
 }
 
