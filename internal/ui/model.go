@@ -59,16 +59,6 @@ var ttlPresets = []struct {
 	{86400, "1d"},
 }
 
-// ttlPresetValue returns the seconds value for a preset label, or 0 if not found.
-func ttlPresetByLabel(label string) (int, bool) {
-	for _, p := range ttlPresets {
-		if strings.EqualFold(p.label, label) {
-			return p.value, true
-		}
-	}
-	return 0, false
-}
-
 // ttlPresetIndex returns the index of value in ttlPresets, or -1.
 func ttlPresetIndex(value int) int {
 	for i, p := range ttlPresets {
@@ -463,7 +453,8 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case tea.KeyBackspace:
-		if m.formFocus == fieldTTL {
+		switch m.formFocus {
+		case fieldTTL:
 			f := m.formFields[fieldTTL]
 			if len(f) > 0 {
 				_, size := utf8.DecodeLastRuneInString(f)
@@ -472,7 +463,7 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.formFields[fieldTTL] == "" {
 				m.ttlTyping = false
 			}
-		} else if m.formFocus == fieldType {
+		case fieldType:
 			f := m.formFields[fieldType]
 			if len(f) > 0 {
 				_, size := utf8.DecodeLastRuneInString(f)
@@ -481,14 +472,17 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.formFields[fieldType] == "" {
 				m.typeTyping = false
 			}
-		} else if m.formFocus != fieldProxied && len(m.formFields[m.formFocus]) > 0 {
-			f := m.formFields[m.formFocus]
-			_, size := utf8.DecodeLastRuneInString(f)
-			m.formFields[m.formFocus] = f[:len(f)-size]
+		default:
+			if m.formFocus != fieldProxied && len(m.formFields[m.formFocus]) > 0 {
+				f := m.formFields[m.formFocus]
+				_, size := utf8.DecodeLastRuneInString(f)
+				m.formFields[m.formFocus] = f[:len(f)-size]
+			}
 		}
 
 	default:
-		if m.formFocus == fieldProxied {
+		switch m.formFocus {
+		case fieldProxied:
 			if msg.Text == " " || msg.Text == "y" || msg.Text == "n" {
 				if m.formFields[fieldProxied] == "yes" {
 					m.formFields[fieldProxied] = "no"
@@ -496,7 +490,7 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					m.formFields[fieldProxied] = "yes"
 				}
 			}
-		} else if m.formFocus == fieldType {
+		case fieldType:
 			// Letters only; first key after a preset replaces, subsequent append.
 			if msg.Text != "" {
 				if !m.typeTyping {
@@ -506,7 +500,7 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					m.formFields[fieldType] += strings.ToUpper(msg.Text)
 				}
 			}
-		} else if m.formFocus == fieldTTL {
+		case fieldTTL:
 			// Accept digits for custom TTL entry.
 			// First digit after a preset (or fresh open) replaces; subsequent digits append.
 			if msg.Text != "" && msg.Text >= "0" && msg.Text <= "9" {
@@ -517,8 +511,10 @@ func (m Model) handleFormKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					m.formFields[fieldTTL] += msg.Text
 				}
 			}
-		} else if msg.Text != "" {
-			m.formFields[m.formFocus] += msg.Text
+		default:
+			if msg.Text != "" {
+				m.formFields[m.formFocus] += msg.Text
+			}
 		}
 	}
 	return m, nil
