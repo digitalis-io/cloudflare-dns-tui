@@ -19,7 +19,7 @@
 
 ## Requirements
 
-- Go 1.23+
+- Go 1.27.4+ (building from source)
 - A [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) with `Zone:Read` and `DNS:Edit` permissions
 
 ## Quick Start
@@ -31,6 +31,14 @@ brew install --build-from-source ./cloudflare-dns-tui.rb
 export CLOUDFLARE_API_TOKEN=your_token_here
 cloudflare-dns-tui
 ```
+
+**Via Docker:**
+
+```bash
+docker run --rm -it -e CLOUDFLARE_API_TOKEN ghcr.io/digitalis-io/cloudflare-dns-tui:latest
+```
+
+Images are published for `linux/amd64` and `linux/arm64`. Tags: `latest` and `X.Y.Z` / `X.Y` from releases, `edge` from `main`.
 
 **Via Go:**
 
