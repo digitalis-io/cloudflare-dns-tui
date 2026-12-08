@@ -38,7 +38,7 @@ cloudflare-dns-tui
 docker run --rm -it -e CLOUDFLARE_API_TOKEN ghcr.io/digitalis-io/cloudflare-dns-tui:latest
 ```
 
-Images are published for `linux/amd64` and `linux/arm64`. Tags: `latest` and `X.Y.Z` / `X.Y` from releases, `edge` from `main`.
+Pin a release with `:X.Y.Z` instead of `latest`. See [Container image](#container-image) for all tags.
 
 **Via Go:**
 
@@ -83,6 +83,30 @@ make build    # compile to ./bin/cloudflare-dns-tui
 make test     # unit tests
 make lint     # golangci-lint
 make fmt      # gofmt -s -w .
+docker build -t cloudflare-dns-tui .   # local container image
+```
+
+## Container image
+
+Images are published to `ghcr.io/digitalis-io/cloudflare-dns-tui` for `linux/amd64` and `linux/arm64`. They hold a static binary on `gcr.io/distroless/static-debian12:nonroot`, so there is no shell and the process runs as a non-root user.
+
+| Tag | Source | Example |
+|-----|--------|---------|
+| `latest` | Latest `v*` release tag | `ghcr.io/digitalis-io/cloudflare-dns-tui:latest` |
+| `X.Y.Z` | Release tag `vX.Y.Z` | `ghcr.io/digitalis-io/cloudflare-dns-tui:0.2.0` |
+| `X.Y` | Latest patch of a minor release | `ghcr.io/digitalis-io/cloudflare-dns-tui:0.2` |
+| `edge` | Latest commit on `main` | `ghcr.io/digitalis-io/cloudflare-dns-tui:edge` |
+| `sha-<short>` | Any published commit | `ghcr.io/digitalis-io/cloudflare-dns-tui:sha-1a2b3c4` |
+
+The TUI needs a terminal, so always run with `-it`. `TERM` defaults to `xterm-256color`; override with `-e TERM=...` if colours look wrong.
+
+## Release
+
+Tag a commit on `main` with `vX.Y.Z` and push the tag. The `Release` workflow publishes binaries with GoReleaser and the `Docker` workflow pushes the matching image tags.
+
+```bash
+git tag -s v0.2.0 -m "v0.2.0"
+git push origin v0.2.0
 ```
 
 ## Development

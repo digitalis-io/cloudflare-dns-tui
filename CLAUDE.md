@@ -18,15 +18,18 @@ None.
 
 ## Recent Progress
 - Initial scaffold from `cloudflare-dns-tui`
+- Dockerfile and GHCR image publishing; Go bumped to 1.27.4
 
 ## Blockers & Issues
 None currently.
 
 ## Architecture & Key Decisions
-- **Language**: Go 1.23+
+- **Language**: Go 1.27.4 (keep `go.mod`, `.github/workflows/*.yml` and `Dockerfile` `GO_VERSION` in sync)
 - **Lint**: `golangci-lint` (config in `.golangci.yml`)
 - **Pre-commit**: `gofmt`, `go vet`, `go mod tidy`, `golangci-lint`
 - **Build**: standard `go build`, orchestrated via `Makefile`
+- **Release**: `v*` tags trigger GoReleaser binaries (`release.yml`) and the multi-arch GHCR image (`docker.yml`)
+- **Container**: multi-stage `Dockerfile`, cross-compiled with `BUILDPLATFORM`, distroless `static-debian12:nonroot` runtime; `.dockerignore` is an allowlist, so new top-level source dirs must be added there
 
 ## Useful Commands
 
