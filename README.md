@@ -52,6 +52,7 @@ export CLOUDFLARE_API_TOKEN=your_token_here
 | Key | Action |
 |-----|--------|
 | `↑` / `↓` or `k` / `j` | Navigate records |
+| `PgUp` / `PgDn` | Scroll records by one page |
 | `←` / `→` or `p` / `n` | Switch zone |
 | `z` | Zone picker (when >3 zones) |
 | `/` | Filter records |

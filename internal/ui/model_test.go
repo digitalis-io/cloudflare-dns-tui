@@ -426,3 +426,49 @@ func makeRecords(n int) []cloudflare.DNSRecord {
 	}
 	return recs
 }
+
+func TestModel_PageDownUp(t *testing.T) {
+	m := New(nil)
+	m.width = 120
+	m.height = 15
+	m.records = makeRecords(20)
+	rows := m.visibleRows()
+
+	m, _ = sendKey(m, tea.KeyPgDown, "")
+	if m.cursor != rows {
+		t.Errorf("cursor want %d after PgDn, got %d", rows, m.cursor)
+	}
+	if m.cursor < m.offset || m.cursor >= m.offset+rows {
+		t.Errorf("cursor %d outside viewport [%d,%d)", m.cursor, m.offset, m.offset+rows)
+	}
+
+	for i := 0; i < 5; i++ {
+		m, _ = sendKey(m, tea.KeyPgDown, "")
+	}
+	if m.cursor != 19 {
+		t.Errorf("cursor want 19 at end, got %d", m.cursor)
+	}
+	if m.offset != 20-rows {
+		t.Errorf("offset want %d at end, got %d", 20-rows, m.offset)
+	}
+
+	m, _ = sendKey(m, tea.KeyPgUp, "")
+	if m.cursor != 19-rows {
+		t.Errorf("cursor want %d after PgUp, got %d", 19-rows, m.cursor)
+	}
+
+	for i := 0; i < 5; i++ {
+		m, _ = sendKey(m, tea.KeyPgUp, "")
+	}
+	if m.cursor != 0 || m.offset != 0 {
+		t.Errorf("want cursor 0 offset 0 at top, got %d/%d", m.cursor, m.offset)
+	}
+}
+
+func TestModel_PageDownEmpty(t *testing.T) {
+	m := New(nil)
+	m, _ = sendKey(m, tea.KeyPgDown, "")
+	if m.cursor != 0 || m.offset != 0 {
+		t.Errorf("want cursor 0 offset 0 with no records, got %d/%d", m.cursor, m.offset)
+	}
+}

@@ -316,6 +316,12 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 
+	case tea.KeyPgUp:
+		m.pageMove(-1)
+
+	case tea.KeyPgDown:
+		m.pageMove(1)
+
 	case tea.KeyLeft, 'p':
 		if len(m.zones) > 1 && !m.loading {
 			idx := (m.zoneIdx - 1 + len(m.zones)) % len(m.zones)
@@ -912,7 +918,7 @@ func (m Model) renderStatusBar() string {
 	filtered := m.filtered()
 	total := len(m.records)
 	shown := len(filtered)
-	keys := "  [j/k] move  [n/p] zone  [/] filter  [a] add  [e] edit  [d] delete  [r] reload  [q] quit"
+	keys := "  [j/k] move  [PgUp/PgDn] page  [n/p] zone  [/] filter  [a] add  [e] edit  [d] delete  [r] reload  [q] quit"
 	return styleStatus.Render(fmt.Sprintf("%d / %d records%s", shown, total, keys))
 }
 
@@ -1166,6 +1172,23 @@ func overlayAt(background, overlay string, x, y int) string {
 		bgLines[li] = out
 	}
 	return strings.Join(bgLines, "\n")
+}
+
+// pageMove moves the cursor and viewport by one page in direction dir (-1 up, 1 down).
+func (m *Model) pageMove(dir int) {
+	n := len(m.filtered())
+	if n == 0 {
+		return
+	}
+	rows := m.visibleRows()
+	maxOffset := max(n-rows, 0)
+	m.cursor = min(max(m.cursor+dir*rows, 0), n-1)
+	m.offset = min(max(m.offset+dir*rows, 0), maxOffset)
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	} else if m.cursor >= m.offset+rows {
+		m.offset = m.cursor - rows + 1
+	}
 }
 
 func (m Model) visibleRows() int {
